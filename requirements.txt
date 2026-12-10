@@ -1,0 +1,7 @@
+Flask>=3.0
+requests>=2.31
+pdfplumber>=0.11
+waitress>=3.0
+# Optional but strongly recommended: 5-10x faster PDF text extraction on 100+ page documents.
+# The app uses it automatically when installed and falls back to pdfplumber otherwise.
+PyMuPDF>=1.24

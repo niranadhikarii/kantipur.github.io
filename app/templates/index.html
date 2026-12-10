@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% from "_macros.html" import val %}
+{% macro pager_url(n) %}{{ url_for('index', page=n, **args_no_page) }}{% endmacro %}
+{% block content %}
+<section class="bar" id="syncbar" data-running="{{ 1 if running else 0 }}">
+  <div class="syncinfo">
+    {% if last_ok %}<strong>Last synced:</strong> <span id="lastsync">{{ last_ok.finished_at|dt }}</span>{% else %}<strong>Not synced yet.</strong>{% endif %}
+    <span id="syncstate" class="muted" aria-live="polite">{% if running %}Sync running…{% endif %}</span>
+    {% if last and last.status in ('failed', 'partial') %}<div class="warn">Last attempt {{ last.status }}: {{ last.message or 'see server log' }}</div>{% endif %}
+    {% if stats.pending %}<div class="muted">{{ stats.pending }} bidding PDF(s) still waiting to be read (a few are processed on every sync).</div>{% endif %}
+  </div>
+  <div class="actions">
+    <button id="refresh" type="button">Refresh now</button>
+    <button id="refresh-full" type="button" class="secondary" title="Re-reads every page of the notice list">Full re-scan</button>
+  </div>
+</section>
+
+<p class="verify" role="note"><strong>Check the sources.</strong> Extracted values, deadlines and addenda must be verified against the original notice and bidding PDF before you act on them.</p>
+
+<section class="tiles" aria-label="Summary">
+  <a class="tile" href="{{ url_for('index', status='active') }}"><span class="n">{{ stats.active }}</span><span class="l">Open bids<small>deadline not passed</small></span></a>
+  <a class="tile warnt" href="{{ url_for('index', status='closing') }}"><span class="n">{{ stats.closing }}</span><span class="l">Closing soon<small>within {{ closing_hours }} hours</small></span></a>
+  <a class="tile" href="{{ url_for('index', status='passed') }}"><span class="n">{{ stats.passed }}</span><span class="l">Deadline passed<small>kept &amp; searchable</small></span></a>
+  <a class="tile reviewt" href="{{ url_for('index', review=1) }}"><span class="n">{{ stats.review }}</span><span class="l">Need manual review<small>of {{ stats.total }} records</small></span></a>
+</section>
+
+<section class="methods" aria-label="Procurement methods">
+  <strong>Procurement methods:</strong>
+  {% for m in methods %}<a class="chip" href="{{ url_for('index', method=(m.m or '__review')) }}">{{ m.m or 'Needs manual review' }} · {{ m.n }}</a>{% else %}<span class="muted">none yet</span>{% endfor %}
+  {% if stats.failed %}<a class="chip bad" href="{{ url_for('index', pdf='failed') }}">{{ stats.failed }} PDF problem(s)</a>{% endif %}
+</section>
+
+<form class="filters" method="get" action="{{ url_for('index') }}">
+  <div class="row">
+    <label class="grow">Search<input type="search" name="q" value="{{ a.get('q','') }}" placeholder="project, entity, IFB no., location, amount…"></label>
+    <label>Status<select name="status">
+      {% for v, t in [('', 'All'), ('active', 'Not expired (Open + Closing soon)'), ('open', 'Open'), ('closing', 'Closing soon'), ('passed', 'Deadline passed'), ('unknown', 'Deadline unknown')] %}
+      <option value="{{ v }}" {{ 'selected' if a.get('status','') == v }}>{{ t }}</option>{% endfor %}</select></label>
+    <label>Method<select name="method"><option value="">All</option>
+      {% for m in method_opts %}<option value="{{ m }}" {{ 'selected' if a.get('method') == m }}>{{ m }}</option>{% endfor %}
+      <option value="__review" {{ 'selected' if a.get('method') == '__review' }}>Needs manual review</option></select></label>
+    <label>Envelope<select name="envelope"><option value="">All</option>
+      {% for v in ['Single-Envelope', 'Two-Envelope'] %}<option value="{{ v }}" {{ 'selected' if a.get('envelope') == v }}>{{ v }}</option>{% endfor %}
+      <option value="__review" {{ 'selected' if a.get('envelope') == '__review' }}>Needs manual review</option></select></label>
+    <label>Sort<select name="sort">
+      {% for v, t in [('newest', 'Newest published'), ('deadline', 'Deadline (soonest open first)'), ('cost', 'Cost (highest)'), ('title', 'Project name')] %}
+      <option value="{{ v }}" {{ 'selected' if sort == v }}>{{ t }}</option>{% endfor %}</select></label>
+  </div>
+  <details {{ 'open' if a.get('entity') or a.get('location') or a.get('pub_from') or a.get('pub_to') or a.get('dl_from') or a.get('dl_to') or a.get('min_cost') or a.get('max_cost') or a.get('pdf') }}>
+    <summary>More filters</summary>
+    <div class="row">
+      <label>Public entity<input name="entity" value="{{ a.get('entity','') }}"></label>
+      <label>Location<input name="location" value="{{ a.get('location','') }}"></label>
+      <label>Published from<input type="date" name="pub_from" value="{{ a.get('pub_from','') }}"></label>
+      <label>Published to<input type="date" name="pub_to" value="{{ a.get('pub_to','') }}"></label>
+      <label>Deadline from<input type="date" name="dl_from" value="{{ a.get('dl_from','') }}"></label>
+      <label>Deadline to<input type="date" name="dl_to" value="{{ a.get('dl_to','') }}"></label>
+      <label>Min cost (NPR)<input inputmode="numeric" name="min_cost" value="{{ a.get('min_cost','') }}"></label>
+      <label>Max cost (NPR)<input inputmode="numeric" name="max_cost" value="{{ a.get('max_cost','') }}"></label>
+      <label>PDF state<select name="pdf"><option value="">Any</option>
+        {% for v in ['pending', 'failed', 'no_link', 'scanned'] %}<option {{ 'selected' if a.get('pdf') == v }}>{{ v }}</option>{% endfor %}</select></label>
+    </div>
+  </details>
+  <div class="row"><label class="check"><input type="checkbox" name="review" value="1" {{ 'checked' if a.get('review') == '1' }}> Only records needing manual review</label>
+    <button type="submit">Apply</button><a class="btnlink" href="{{ url_for('index') }}">Reset</a></div>
+</form>
+
+<p class="count">{{ total }} record{{ '' if total == 1 else 's' }}{% if total > rows|length %} · page {{ page }} of {{ pages }}{% endif %}</p>
+
+<div class="tablewrap">
+<table class="bids">
+  <caption class="sr">Construction bids</caption>
+  <thead><tr><th scope="col">Status</th><th scope="col">Project</th><th scope="col">Dates (Nepal time)</th><th scope="col">Cost</th>
+    <th scope="col">Procurement</th><th scope="col">Qualification</th><th scope="col">Bid security</th><th scope="col">Check</th></tr></thead>
+  <tbody>
+  {% for b in rows %}
+  <tr>
+    <td data-label="Status"><span class="badge {{ b.status }}">{{ b.status_label }}</span><div class="muted small">{{ b.left }}</div></td>
+    <td data-label="Project" class="proj">
+      <a class="title" href="{{ url_for('detail', bid_id=b.id) }}">{{ b.row.title or 'Untitled notice' }}</a>
+      <div class="muted small">{{ b.row.ifb_no or 'No IFB number' }}</div>
+      {{ val(b, 'entity', 'Entity') }}{{ val(b, 'location', 'Location') }}
+    </td>
+    <td data-label="Dates">{{ val(b, 'publication_date', 'Published') }}{{ val(b, 'submission_deadline', 'Deadline') }}{{ val(b, 'opening_date', 'Opening') }}</td>
+    <td data-label="Cost">{{ val(b, 'contract_amount', 'Amount') }}</td>
+    <td data-label="Procurement">{{ val(b, 'procurement_method', 'Method') }}{{ val(b, 'envelope', 'Envelope') }}</td>
+    <td data-label="Qualification" class="qual">{{ val(b, 'aaact', 'AAACT') }}{{ val(b, 'min_experience', 'Experience') }}{{ val(b, 'similar_work', 'Similar work') }}</td>
+    <td data-label="Bid security">{{ val(b, 'bid_security_amount', 'Amount') }}{{ val(b, 'bid_security_validity', 'Validity') }}</td>
+    <td data-label="Check" class="links">
+      {% if b.needs_review %}<span class="review">{{ b.needs_review }} field(s) to review</span>{% endif %}
+      <a href="{{ b.row.notice_url }}" target="_blank" rel="noopener noreferrer">Original notice ↗</a>
+      {% if b.row.pdf_url %}<a href="{{ b.row.pdf_url }}" target="_blank" rel="noopener noreferrer">Merged bidding PDF ↗</a>{% else %}<span class="muted small">PDF link not found yet</span>{% endif %}
+      <a href="{{ url_for('detail', bid_id=b.id) }}">Evidence &amp; history</a>
+    </td>
+  </tr>
+  {% else %}
+  <tr><td colspan="8" class="empty">No records match. {% if not total and not last_ok %}Press <strong>Refresh now</strong> to collect notices.{% endif %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+
+{% if pages > 1 %}
+<nav class="pager" aria-label="Pages">
+  {% if page > 1 %}<a href="{{ pager_url(page - 1) }}">← Previous</a>{% endif %}
+  <span>Page {{ page }} / {{ pages }}</span>
+  {% if page < pages %}<a href="{{ pager_url(page + 1) }}">Next →</a>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>{% block title %}Bolpatra construction bids{% endblock %}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header class="top"><a class="brand" href="{{ url_for('index') }}">Bolpatra construction bids</a><span class="muted">Personal tracker · Nepal time (NPT, UTC+5:45)</span></header>
+<main>{% block content %}{% endblock %}</main>
+<footer>
+  <p><strong>Verify before you rely on anything here.</strong> Values are read automatically from public notices and bidding PDFs and can be wrong or out of date.
+  Always check dates, amounts and any addenda or corrigenda against the original Bolpatra notice and the bidding PDF.</p>
+  <p>Read-only: this tool never logs in to, submits to, or changes anything on Bolpatra.</p>
+</footer>
+<script src="{{ url_for('static', filename='app.js') }}" defer></script>
+</body>
+</html>

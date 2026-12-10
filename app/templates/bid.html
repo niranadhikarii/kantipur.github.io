@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}{{ b.row.title or 'Notice' }} · Bolpatra bids{% endblock %}
+{% block content %}
+{% set r = b.row %}
+<p><a href="{{ url_for('index') }}">← All bids</a></p>
+<h1>{{ r.title or 'Untitled notice' }}</h1>
+<p><span class="badge {{ b.status }}">{{ b.status_label }}</span> <span class="muted">{{ b.left }} · {{ r.ifb_no or 'No IFB number' }} · Bolpatra id {{ r.external_id }}</span></p>
+<p class="verify" role="note"><strong>Verify:</strong> compare each value with the page shown in the bidding PDF and with the original notice. Addenda can change dates and requirements after the first publication.</p>
+<p class="links">
+  <a href="{{ r.notice_url }}" target="_blank" rel="noopener noreferrer">Original Bolpatra notice ↗</a>
+  {% if r.pdf_url %}<a href="{{ r.pdf_url }}" target="_blank" rel="noopener noreferrer">Merged bidding PDF ↗</a>{% else %}<span class="muted">Merged bidding PDF link not found</span>{% endif %}
+</p>
+
+<div class="tablewrap"><table class="ev">
+<thead><tr><th scope="col">Field</th><th scope="col">Value</th><th scope="col">Source &amp; evidence</th></tr></thead>
+<tbody>
+{% for key in order %}{% set f = b.f[key] %}
+<tr>
+  <th scope="row">{{ labels[key] }}</th>
+  <td>{% if f.s == 'ok' %}{% if f.is_date %}{{ f.v|dt }}{% else %}{{ f.v }}{% endif %}{% if f.lab %} <span class="lab">({{ f.lab }})</span>{% endif %}
+      {% if f.amounts %}<ul class="amounts">{% for am in f.amounts %}<li><span class="k">{{ am.label }}:</span> {{ am.text }}</li>{% endfor %}</ul>{% endif %}
+      {% else %}<span class="review">Needs manual review</span>{% endif %}
+      {% if f.n %}<div class="muted small">{{ f.n }}</div>{% endif %}</td>
+  <td class="small">
+    <span class="muted">{{ 'Bolpatra listing' if f.src == 'portal' else 'Bidding PDF' }}</span>
+    {% if f.p %} · {% if r.pdf_url %}<a href="{{ r.pdf_url }}#page={{ f.p }}" target="_blank" rel="noopener noreferrer">page {{ f.p }} ↗</a>{% else %}page {{ f.p }}{% endif %}{% endif %}
+    {% if f.q %}<blockquote>{{ f.q }}</blockquote>{% endif %}
+    {% for c in f.cands %}<div class="candbox"><strong>Candidate:</strong> {{ c.v }}{% if c.lab %} <span class="lab">({{ c.lab }})</span>{% endif %}
+      {% if c.p %} · {% if r.pdf_url %}<a href="{{ r.pdf_url }}#page={{ c.p }}" target="_blank" rel="noopener noreferrer">page {{ c.p }} ↗</a>{% else %}page {{ c.p }}{% endif %}{% endif %}
+      {% if c.q %}<blockquote>{{ c.q }}</blockquote>{% endif %}</div>{% endfor %}
+  </td>
+</tr>
+{% endfor %}
+</tbody></table></div>
+
+<h2>Record</h2>
+<ul class="small">
+  <li>First seen {{ r.first_seen_at|dt }} · last seen in the notice list {{ r.last_seen_at|dt }} · last changed {{ r.updated_at|dt }}</li>
+  <li>PDF: {{ r.pdf_state }}{% if r.pdf_pages %} · {{ r.pdf_pages }} pages{% endif %}{% if r.pdf_checked_at %} · checked {{ r.pdf_checked_at|dt }}{% endif %}{% if r.pdf_error %} · {{ r.pdf_error }}{% endif %}</li>
+</ul>
+<h2>Change history</h2>
+{% set log = (r.change_log|fromjson)|reverse|list %}
+{% if log %}<ul class="small">{% for e in log %}<li>{{ e.at|dt }} — {{ e.what }}{% if e.old or e.new %}: {{ (e.old|dt) if e.old else '—' }} → {{ (e.new|dt) if e.new else '—' }}{% endif %}</li>{% endfor %}</ul>
+{% else %}<p class="muted small">No changes detected since this notice was first collected.</p>{% endif %}
+{% endblock %}

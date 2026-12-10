@@ -1,0 +1,13 @@
+{% macro val(b, key, label) -%}
+{% set f = b.f[key] %}
+<div class="kv"><span class="k">{{ label }}</span>
+{% if f.s == 'ok' %}
+  <span class="v">{% if f.is_date %}{{ f.v|dt }}{% else %}{{ f.v }}{% endif %}</span>
+  {% if f.lab and key in ('contract_amount', 'aaact', 'bid_security_amount') %}<span class="lab">({{ f.lab }})</span>{% endif %}
+  {% if f.p and b.row.pdf_url %}<a class="pg" href="{{ b.row.pdf_url }}#page={{ f.p }}" target="_blank" rel="noopener noreferrer">PDF p.{{ f.p }}</a>{% elif f.p %}<span class="pg">p.{{ f.p }}</span>{% endif %}
+{% else %}
+  <span class="review">Needs manual review</span>
+  {% if f.cands %}<span class="cand">Candidate: {{ f.cands[0].v }}{% if f.cands[0].p %} (p.{{ f.cands[0].p }}){% endif %}{% if f.cands|length > 1 %} +{{ f.cands|length - 1 }} more{% endif %}</span>{% endif %}
+{% endif %}
+</div>
+{%- endmacro %}
